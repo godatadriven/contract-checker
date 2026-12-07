@@ -148,3 +148,42 @@ Failure messages include the actual count, e.g. `has 2 items with 'primaryKey: t
 > | `{primaryKey: true, unique: true}`             | FAIL — multi-key rejected        |
 > | `{}`                                           | FAIL — empty mapping rejected    |
 > | `true` / `"unique"` / `[primaryKey]` / `null`  | FAIL — non-mapping rejected      |
+
+### `matches_file_path`
+
+Passes when an attribute value agrees with the contract's **file path**. Use it when the file name or folders carry information that is repeated inside the contract, such as a major version suffix (`orders_v2.yaml` must hold a `2.x.y` contract) or an identifier built from the folders (`domain/sales/orders_v1.yaml` must have `id: urn:acme:domain:sales:orders`).
+
+The check value is a mapping:
+
+| Key | Required | Meaning |
+|---|---|---|
+| `file_pattern` | yes | Regular expression **searched** in the contract's path. Anchor it with `$` to match the end of the path |
+| `value_pattern` | yes | Regular expression matched from the **start** of the value, like `pattern` |
+| `path_separator` | no | What a `/` in a group captured from the path stands for in the value (default `/`) |
+
+Both patterns must define the **same named groups**, at least one, written `(?P<name>...)`. The check passes when every group captures the same text in the path and in the value:
+
+```yaml
+data_contract_checks:
+  # orders_v2.yaml must hold a 2.x.y contract
+  - attribute: info.version
+    checks:
+      - matches_file_path:
+          file_pattern: _v(?P<major>\d+)\.ya?ml$
+          value_pattern: ^(?P<major>\d+)\.
+
+  # domain/sales/orders_v1.yaml must have id urn:acme:domain:sales:orders
+  - attribute: id
+    checks:
+      - matches_file_path:
+          file_pattern: (?P<name>(domain|system)/.+)_v\d+\.ya?ml$
+          value_pattern: ^urn:acme:(?P<name>.+)$
+          path_separator: ":"
+```
+
+It fails when the path does not match `file_pattern` (so the first example also requires the `_vN` suffix), when the value does not match `value_pattern`, or when a group differs. The message names each group that differs, e.g. `major '2' (value) != '1' (file path)`.
+
+> **Which path?** The path the contract was loaded from, with `/` separators on every platform: under `data_contracts_path`, or the file given with `--contract-path`, exactly as written (relative or absolute). Write `file_pattern` so that it does not depend on the part before your contracts folder: search for the part you care about and anchor it at the end with `$`.
+
+Numbers are compared as text, so an unquoted `version: 1.0` matches `^(?P<major>\d+)\.`. A list value is checked item by item.
+

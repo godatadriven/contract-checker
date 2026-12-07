@@ -30,6 +30,7 @@ class TestCheckRegistry:
             "max_items",
             "at_least_one",
             "exactly_one",
+            "matches_file_path",
         }
         assert set(available) == expected
 

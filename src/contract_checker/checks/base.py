@@ -64,6 +64,12 @@ class Check(ABC):
     #: validator reports them with :meth:`null_result` and filters them out.
     handles_nulls: ClassVar[bool] = False
 
+    #: If ``True``, the validator also passes the contract's file path to
+    #: :meth:`execute` as the keyword argument ``contract_path`` (a string), for
+    #: checks that compare the content with where the file lives. Such a check
+    #: declares ``contract_path: str = ""`` after ``check_value``.
+    uses_contract_path: ClassVar[bool] = False
+
     @abstractmethod
     def execute(
         self,

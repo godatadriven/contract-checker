@@ -121,6 +121,7 @@ For the full config-file schema — path filtering, severity overrides, linting,
 | Max items | `max_items: 10` | List or mapping must contain at most N items; skipped if missing, fails if not a collection |
 | At least one | `at_least_one: {unique: true}` | At least one item in a collection must match the key-value condition (point `attribute` at the collection, e.g. `models.*.fields`) |
 | Exactly one | `exactly_one: {primaryKey: true}` | Exactly one item in a collection must match the key-value condition, e.g. a single primary key per model |
+| Matches file path | `matches_file_path: {file_pattern: ..., value_pattern: ...}` | The value must agree with the contract's file path on every named regex group, e.g. `orders_v2.yaml` holds version `2.x.y` |
 
 Only `required` checks whether a field exists: every other check skips an absent field, and every check fails a field that is present but null. See [missing vs null values](https://godatadriven.github.io/contract-checker/checks/#missing-vs-null-values).
 
