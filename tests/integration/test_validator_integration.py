@@ -9,6 +9,7 @@ contracts, error handling, and summary generation.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -845,3 +846,30 @@ class TestContractFileIsStr:
 
         assert reports[0].contract_file == "broken.yaml"
         assert reports[0].results[0].contract_file == "broken.yaml"
+
+
+class TestMatchesFilePath:
+    """run_checks hands the contract's path to matches_file_path."""
+
+    RULES: ClassVar[list[dict]] = [
+        {
+            "attribute": "info.version",
+            "checks": [
+                {
+                    "matches_file_path": {
+                        "file_pattern": r"_v(?P<major>\d+)\.yaml$",
+                        "value_pattern": r"^(?P<major>\d+)\.",
+                    }
+                }
+            ],
+        }
+    ]
+
+    def test_version_matching_file_name_passes(self) -> None:
+        report = _make_validator(self.RULES).run_checks(_FakeContract(SAMPLE_DATA, Path("c/orders_v2.yaml")))
+        assert report.failed_checks == 0 and report.passed_checks == 1
+
+    def test_version_not_matching_file_name_fails(self) -> None:
+        report = _make_validator(self.RULES).run_checks(_FakeContract(SAMPLE_DATA, Path("c/orders_v1.yaml")))
+        assert report.failed_checks == 1
+        assert report.results[0].contract_file == str(Path("c/orders_v1.yaml"))

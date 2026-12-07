@@ -99,6 +99,30 @@ class TestBuiltinValidateConfig:
             ({"at_least_one": {}}, "'at_least_one' expects a single-key mapping"),
             ({"at_least_one": {"a": 1, "b": 2}}, "'at_least_one' expects a single-key mapping"),
             ({"exactly_one": "primaryKey"}, "'exactly_one' expects a single-key mapping"),
+            (
+                {"matches_file_path": "x"},
+                "'matches_file_path' expects a mapping with 'file_pattern' and 'value_pattern'",
+            ),
+            (
+                {"matches_file_path": {"file_pattern": "(?P<a>x)", "value_pattern": "(?P<a>x)", "sep": ":"}},
+                r"'matches_file_path' got unknown key\(s\) \['sep'\]",
+            ),
+            (
+                {"matches_file_path": {"file_pattern": "(?P<a>x", "value_pattern": "(?P<a>x)"}},
+                "'matches_file_path' file_pattern is not a valid regular expression",
+            ),
+            (
+                {"matches_file_path": {"file_pattern": "x", "value_pattern": "x"}},
+                "'matches_file_path' patterns need at least one named group",
+            ),
+            (
+                {"matches_file_path": {"file_pattern": "(?P<a>x)", "value_pattern": "(?P<b>x)"}},
+                "'matches_file_path' file_pattern and value_pattern must have the same named groups",
+            ),
+            (
+                {"matches_file_path": {"file_pattern": "(?P<a>x)", "value_pattern": "(?P<a>x)", "path_separator": 1}},
+                "'matches_file_path' path_separator must be a string",
+            ),
         ],
     )
     def test_rejected_values(self, check: dict[str, Any], message: str) -> None:
@@ -119,6 +143,8 @@ class TestBuiltinValidateConfig:
             {"max_items": 10},
             {"at_least_one": {"unique": True}},
             {"exactly_one": {"primaryKey": True}},
+            {"matches_file_path": {"file_pattern": r"_v(?P<major>\d+)\.yaml$", "value_pattern": r"^(?P<major>\d+)"}},
+            {"matches_file_path": {"file_pattern": "(?P<n>.+)", "value_pattern": "(?P<n>.+)", "path_separator": ":"}},
         ],
     )
     def test_accepted_values(self, check: dict[str, Any]) -> None:

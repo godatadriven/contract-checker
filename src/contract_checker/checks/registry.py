@@ -7,6 +7,7 @@ from .validators.accepted_values_check import AcceptedValuesCheck
 from .validators.at_least_one_check import AtLeastOneCheck
 from .validators.exactly_one_check import ExactlyOneCheck
 from .validators.items_check import MaxItemsCheck, MinItemsCheck
+from .validators.matches_file_path_check import MatchesFilePathCheck
 from .validators.pattern_check import PatternCheck
 from .validators.required_check import RequiredCheck
 
@@ -28,6 +29,7 @@ class CheckRegistry:
             MaxItemsCheck(),
             AtLeastOneCheck(),
             ExactlyOneCheck(),
+            MatchesFilePathCheck(),
         ]
 
         for check in default_checks:

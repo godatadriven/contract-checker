@@ -136,7 +136,9 @@ class DataContractValidator:
                         check_type = next(iter(check_config.keys()))
                         check_value = check_config[check_type]
                         check_handler = self.registry.get(check_type)
-                        check_results = self._run_check(check_handler, concrete_path, values, check_value)
+                        check_results = self._run_check(
+                            check_handler, concrete_path, values, check_value, contract_file
+                        )
                         for result in check_results:
                             result.contract_file = contract_file
                         results.extend(check_results)
@@ -148,7 +150,7 @@ class DataContractValidator:
                     check_type = next(iter(check_config.keys()))
                     check_value = check_config[check_type]
                     check_handler = self.registry.get(check_type)
-                    check_results = self._run_check(check_handler, attribute_path, values, check_value)
+                    check_results = self._run_check(check_handler, attribute_path, values, check_value, contract_file)
                     for result in check_results:
                         result.contract_file = contract_file
                     results.extend(check_results)
@@ -171,6 +173,7 @@ class DataContractValidator:
         attribute_path: str,
         values: List[Any],
         check_value: Any,  # noqa: ANN401
+        contract_file: str = "",
     ) -> List[ValidationResult]:
         """
         Run one check, reporting top-level nulls before the check sees them
@@ -186,17 +189,25 @@ class DataContractValidator:
             attribute_path: Concrete attribute path being checked
             values: Values found at the path ([] if absent, None if null)
             check_value: Configuration value for the check
+            contract_file: Path of the contract, passed on to checks that set
+                ``uses_contract_path``
 
         Returns:
             List of ValidationResult objects
         """
+
+        def execute(checked_values: List[Any]) -> List[ValidationResult]:
+            if check_handler.uses_contract_path:
+                return check_handler.execute(attribute_path, checked_values, check_value, contract_path=contract_file)  # type: ignore[call-arg]
+            return check_handler.execute(attribute_path, checked_values, check_value)
+
         if check_handler.handles_nulls:
-            return check_handler.execute(attribute_path, values, check_value)
+            return execute(values)
 
         non_null = [v for v in values if v is not None]
         results = [check_handler.null_result(attribute_path) for v in values if v is None]
         if non_null or not values:
-            results.extend(check_handler.execute(attribute_path, non_null, check_value))
+            results.extend(execute(non_null))
         return results
 
     def _resolve_schema_path(self, data_contract: Contract) -> Path:

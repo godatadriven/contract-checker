@@ -14,6 +14,7 @@ from contract_checker.checks.validators import (
     AcceptedValuesCheck,
     AtLeastOneCheck,
     ExactlyOneCheck,
+    MatchesFilePathCheck,
     MaxItemsCheck,
     MinItemsCheck,
     PatternCheck,
@@ -737,6 +738,7 @@ CHECK_VALUES: dict[str, Any] = {
     "max_items": 5,
     "at_least_one": {"key": True},
     "exactly_one": {"key": True},
+    "matches_file_path": {"file_pattern": r"(?P<n>x)", "value_pattern": r"(?P<n>x)"},
 }
 
 
@@ -846,3 +848,64 @@ class TestCustomCheckNeverSeesNull:
 
 def _validator() -> DataContractValidator:
     return DataContractValidator({"data_contract_checks": []})
+
+
+MAJOR = {"file_pattern": r"_v(?P<major>\d+)\.ya?ml$", "value_pattern": r"^(?P<major>\d+)\."}
+URN = {
+    "file_pattern": r"(?P<name>(?:system|domain|consumption)/.+)_v\d+\.ya?ml$",
+    "value_pattern": r"^urn:rituals:datacontract:(?P<name>.+)$",
+    "path_separator": ":",
+}
+
+
+class TestMatchesFilePathCheck:
+    """Test MatchesFilePathCheck: a value must agree with the contract's file path."""
+
+    def setup_method(self) -> None:
+        self.check = MatchesFilePathCheck()
+
+    def _run(self, value: Any, path: str, config: dict) -> ValidationResult:  # noqa: ANN401
+        results = self.check.execute("a.b", [value], config, contract_path=path)
+        assert len(results) == 1
+        return results[0]
+
+    def test_major_version_matches_file_suffix(self) -> None:
+        assert self._run("2.1.0", "contracts/orders_v2.yaml", MAJOR).passed is True
+
+    def test_major_version_differs_from_file_suffix(self) -> None:
+        result = self._run("2.1.0", "contracts/orders_v1.yaml", MAJOR)
+        assert result.passed is False
+        assert "major '2' (value) != '1' (file path)" in result.message
+
+    def test_file_without_suffix_fails(self) -> None:
+        result = self._run("1.0.0", "contracts/orders.yaml", MAJOR)
+        assert result.passed is False
+        assert "does not match file_pattern" in result.message
+
+    def test_value_not_matching_value_pattern_fails(self) -> None:
+        result = self._run("v1", "contracts/orders_v1.yaml", MAJOR)
+        assert result.passed is False
+        assert "does not match value_pattern" in result.message
+
+    def test_urn_matches_folders_with_separator(self) -> None:
+        urn = "urn:rituals:datacontract:system:sap:finance:orders"
+        assert self._run(urn, "edp_datacontracts/system/sap/finance/orders_v1.yaml", URN).passed is True
+
+    def test_urn_in_wrong_folder_fails(self) -> None:
+        result = self._run(
+            "urn:rituals:datacontract:domain:sales:orders", "edp_datacontracts/domain/supply/orders_v1.yaml", URN
+        )
+        assert result.passed is False
+        assert "'domain:sales:orders' (value) != 'domain:supply:orders' (file path)" in result.message
+
+    def test_number_value_is_compared_as_text(self) -> None:
+        assert self._run(1.0, "contracts/orders_v1.yaml", MAJOR).passed is True
+
+    def test_list_value_checks_each_item(self) -> None:
+        results = self.check.execute("a.b", [["1.0.0", "2.0.0"]], MAJOR, contract_path="orders_v1.yaml")
+        assert [r.passed for r in results] == [True, False]
+
+    def test_validator_passes_the_contract_path(self) -> None:
+        validator = DataContractValidator({"data_contract_checks": []})
+        results = validator._run_check(self.check, "a.b", ["2.0.0"], MAJOR, "orders_v2.yaml")
+        assert [r.passed for r in results] == [True]
