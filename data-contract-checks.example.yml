@@ -17,13 +17,17 @@
 # Which standard the contracts follow: dcs, odcs or custom.
 data_contract_specification: dcs
 
-# Where the contracts live. include_paths / exclude_paths take optional globs.
+# Where the contracts live. include_paths / exclude_paths take optional globs;
+# include_custom / exclude_custom select contracts by a field's value.
 data_contracts_path:
   path: ./tests/fixtures/dcs/
   # include_paths:
   #   - 1.2.*/**
   # exclude_paths:
   #   - "**/draft_*.yaml"
+  # exclude_custom:
+  #   - field: tags
+  #     value: legacy
 
 # Also validate each contract against its full JSON Schema. Off by default;
 # the --lint / --no-lint CLI option overrides this.

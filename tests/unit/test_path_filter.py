@@ -96,7 +96,7 @@ class TestParseDataContractsPathConfig:
         assert path == Path("./c/")
         assert inc == ["domain/**"] and exc == ["marts/**"]
 
-    def test_custom_filters_ignored(self) -> None:
+    def test_content_filters_are_not_path_filters(self) -> None:
         cfg = {"data_contracts_path": {"path": "./c/", "include_custom": [{"field": "x", "value": 1}]}}
         path, inc, exc = parse_data_contracts_path_config(cfg)
         assert (path, inc, exc) == (Path("./c/"), [], [])

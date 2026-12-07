@@ -64,7 +64,7 @@ cause of a failure is always reported where it belongs:
 | **Contract file cannot be loaded** | Not valid YAML; empty file; root is a list; missing `dataContractSpecification` / `apiVersion`; unsupported specification version | The file appears in the report as a failed contract with check type `load`. The **other contracts are still checked.** Exit 1 regardless of `--severity`. |
 | **Contract fails a check** | `info.title` does not match `^Orders` | Reported per attribute in the usual way. Exit 1 with `--severity error`, 0 with `--severity warn`. |
 
-Finding **no contracts at all** (an empty directory, or `include_paths` / `exclude_paths`
+Finding **no contracts at all** (an empty directory, or path or content filters
 that filter everything out) is not an error: the run logs a warning that nothing was
 checked and exits 0. A `--contract-path` that does not exist is still an error (exit 1).
 
@@ -86,7 +86,8 @@ check in the totals.
 ## Contract discovery
 
 Contracts are loaded from `data_contracts_path` in the checks config, including any
-`include_paths` / `exclude_paths` glob filters (see [Configuration](config.md)).
+`include_paths` / `exclude_paths` glob filters and `include_custom` / `exclude_custom`
+content filters (see [Configuration](config.md)).
 The `--contract-path` option overrides the configured path — handy for validating a
 single contract file ad hoc; filters are skipped when it points to a single file.
 
