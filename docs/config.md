@@ -123,8 +123,45 @@ data_contracts_path: ./contracts/
 The `--contract-path` CLI option overrides `path` — useful for validating a single
 contract ad hoc (filters are skipped when it points to a single file).
 
-`include_custom` / `exclude_custom` (filtering by contract field values) are accepted
-in the config but not yet implemented; they are ignored with a debug log message.
+#### Filtering by content: `include_custom` / `exclude_custom`
+
+Path patterns select contracts by where they are. `include_custom` and `exclude_custom`
+select them by what is inside them, such as a status or a tag:
+
+```yaml
+data_contracts_path:
+  path: ./contracts/
+  include_custom:
+    - field: info.status
+      value: [active, proposed]   # any of these
+  exclude_custom:
+    - field: tags
+      value: legacy               # matches tags: [legacy, finance]
+```
+
+Each entry has exactly two keys:
+
+- `field`: a dot-separated path, in the same syntax as a check's `attribute` (`*` included,
+  e.g. `models.*.type`)
+- `value`: a string, number or boolean, or a list of them meaning "any of these"
+
+An entry matches a contract when a value found at `field` equals one of the given values.
+When `field` holds a list, one item is enough, so `value: legacy` matches `tags: [legacy]`.
+Comparison is exact: `Active` does not match `active`, `"1"` does not match `1`, and `true`
+does not match `1`. A missing field never matches.
+
+- If `include_custom` is omitted, every contract is included; otherwise a contract must match
+  at least one entry
+- `exclude_custom` is applied after `include_custom` and always wins: a contract matching any
+  entry is skipped
+- Content filters are applied after the path filters, to the contracts those leave
+- A file that cannot be loaded is still reported as a failed contract, since its content
+  cannot be read to filter it
+- Like the path filters, content filters are skipped when `--contract-path` points to a
+  single file
+
+If the content filters exclude every contract, a warning is logged and the run exits 0.
+A malformed entry is a configuration error (exit 1).
 
 ## Available Checks
 

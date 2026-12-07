@@ -7,6 +7,12 @@ from pydantic import ValidationError
 
 from contract_checker.checks.models import ContractValidationReport, ValidationResult
 from contract_checker.contract.contract_base import Contract
+from contract_checker.utils.content_filter import (
+    CONTENT_FILTER_KEYS,
+    ContentFilter,
+    is_selected,
+    parse_content_filters,
+)
 from contract_checker.utils.path_filter import filter_contract_paths
 from contract_checker.utils.utils import YamlMappingError, is_dir_or_yaml, load_yaml_mapping
 
@@ -66,12 +72,25 @@ def parse_data_contracts_path_config(
     if not isinstance(raw, dict):
         raise ValueError("'data_contracts_path' must be a string or a mapping.")
 
-    for ignored_key in ("include_custom", "exclude_custom"):
-        if ignored_key in raw:
-            logging.debug(f"'{ignored_key}' in data_contracts_path is not yet supported and will be ignored.")
-
     path = Path(raw["path"]) if raw.get("path") else None
     return path, raw.get("include_paths") or [], raw.get("exclude_paths") or []
+
+
+def parse_content_filters_config(checks_dict: dict) -> tuple[list[ContentFilter], list[ContentFilter]]:
+    """Parse the ``include_custom`` / ``exclude_custom`` filters of 'data_contracts_path'.
+
+    Returns:
+        Tuple of (include filters, exclude filters); both empty when not configured
+        or when 'data_contracts_path' is the plain string form.
+
+    Raises:
+        ValueError: If a filter list is malformed.
+    """
+    raw = (checks_dict or {}).get("data_contracts_path")
+    if not isinstance(raw, dict):
+        return [], []
+    include, exclude = (parse_content_filters(raw.get(key), key) for key in CONTENT_FILTER_KEYS)
+    return include, exclude
 
 
 def get_specification_version(contract_content: dict, contract_standard: str) -> str:
@@ -156,6 +175,8 @@ def load_contracts(
     custom_schema_path: Optional[Path] = None,
     include_paths: Optional[list[str]] = None,
     exclude_paths: Optional[list[str]] = None,
+    include_custom: Optional[list[ContentFilter]] = None,
+    exclude_custom: Optional[list[ContentFilter]] = None,
 ) -> LoadedContracts:
     """Load all data contracts within a user-provided path.
 
@@ -172,6 +193,10 @@ def load_contracts(
         custom_schema_path: Optional JSON Schema to validate contracts against.
         include_paths: Glob patterns to include (directories only).
         exclude_paths: Glob patterns to exclude (directories only).
+        include_custom: Keep only contracts matching at least one of these
+            content filters (directories only).
+        exclude_custom: Drop contracts matching any of these content filters
+            (directories only). Applied after ``include_custom`` and always wins.
 
     Returns:
         The loadable contracts and a failed report per unloadable file.
@@ -204,6 +229,9 @@ def load_contracts(
         raise FileNotFoundError(f"Provided contract path does not exist: {contract_path}")
 
     path_type = is_dir_or_yaml(contract_path)
+    # Like the path filters, the content filters only narrow down a directory: a single
+    # file was picked on purpose (e.g. with --contract-path) and is always checked.
+    content_filtering = path_type != "yaml_file" and bool(include_custom or exclude_custom)
     if path_type == "yaml_file":
         contract_paths = [contract_path]
     else:
@@ -226,9 +254,17 @@ def load_contracts(
             )
 
     loaded = LoadedContracts()
+    deselected = 0
     for path in contract_paths:
         try:
-            loaded.contracts.append(_load_contract(path, specification, custom_schema_path))
+            contract = _load_contract(path, specification, custom_schema_path)
+            if content_filtering and not is_selected(
+                contract.contract_content or {}, include_custom or [], exclude_custom or []
+            ):
+                logging.debug(f"Skipping {path}: deselected by include_custom/exclude_custom.")
+                deselected += 1
+                continue
+            loaded.contracts.append(contract)
         except ValidationError as e:
             # Raised by Contract.validate_version for an unsupported version.
             # pydantic wraps our ValueError; keep only the message we wrote.
@@ -236,5 +272,13 @@ def load_contracts(
         except (YamlMappingError, ValueError) as e:
             # Not valid YAML, not a mapping, or missing the version key.
             loaded.failed_reports.append(_load_failure_report(path, str(e)))
+
+    # A file that cannot be loaded cannot be filtered on its content either, so it
+    # stays a failed report: only warn when the content filters left nothing at all.
+    if deselected and not loaded.contracts and not loaded.failed_reports:
+        logging.warning(
+            f"include_custom/exclude_custom filtered out ALL {deselected} loaded contracts, "
+            "nothing will be validated. Check your filters in 'data_contracts_path'."
+        )
 
     return loaded

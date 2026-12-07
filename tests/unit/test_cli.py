@@ -783,3 +783,37 @@ class TestStandardSchemaLintCli:
         assert result.exit_code == 0
         # No schema checks ran, so nothing fails.
         assert "failing" not in result.output
+
+
+class TestContentFilters:
+    """include_custom / exclude_custom in data_contracts_path select contracts by content."""
+
+    def setup_method(self) -> None:
+        self.runner = CliRunner()
+
+    def test_excluded_contract_is_not_checked(self, tmp_path: Path) -> None:
+        """A contract tagged legacy would fail the check, but exclude_custom skips it."""
+        contracts = tmp_path / "contracts"
+        contracts.mkdir()
+        (contracts / "current.yaml").write_text("dataContractSpecification: 1.1.0\ninfo:\n  title: Orders\n")
+        (contracts / "old.yaml").write_text("dataContractSpecification: 1.1.0\ninfo:\n  title: old\ntags: [legacy]\n")
+        config = _write_checks_config(
+            tmp_path,
+            f"data_contract_specification: dcs\n"
+            f"data_contracts_path:\n  path: {contracts}\n"
+            f"  exclude_custom:\n    - field: tags\n      value: legacy\n"
+            f"data_contract_checks:\n  - attribute: info.title\n    checks:\n      - pattern: ^[A-Z]\n",
+        )
+        result = self.runner.invoke(app, ["--checks-config-path", str(config)])
+        assert result.exit_code == 0, result.output
+        assert "old.yaml" not in result.output
+
+    def test_malformed_filter_is_a_config_error(self, tmp_path: Path) -> None:
+        config = _write_checks_config(
+            tmp_path,
+            f"data_contract_specification: dcs\n"
+            f"data_contracts_path:\n  path: {tmp_path}\n  exclude_custom:\n    field: tags\n"
+            f"data_contract_checks: []\n",
+        )
+        result = self.runner.invoke(app, ["--checks-config-path", str(config)])
+        assert result.exit_code == 1

@@ -9,7 +9,11 @@ from contract_checker.checks.reporting import OUTPUT_FORMATS, OUTPUT_MODES, gith
 from contract_checker.checks.validator import ChecksConfigError, validate_checks_config
 from contract_checker.logger import setup_console_logger
 from contract_checker.utils.check_utils import validate_contracts
-from contract_checker.utils.contract_utils import load_contracts, parse_data_contracts_path_config
+from contract_checker.utils.contract_utils import (
+    load_contracts,
+    parse_content_filters_config,
+    parse_data_contracts_path_config,
+)
 from contract_checker.utils.utils import (
     CustomSchemaError,
     YamlMappingError,
@@ -175,8 +179,13 @@ def main(
 
     # Resolve the contract path: the CLI flag wins, otherwise fall back to the
     # 'data_contracts_path' block in the checks config file (which may also carry
-    # include/exclude glob filters).
-    config_contract_path, include_paths, exclude_paths = parse_data_contracts_path_config(checks_dict)
+    # include/exclude glob filters and include_custom/exclude_custom content filters).
+    try:
+        config_contract_path, include_paths, exclude_paths = parse_data_contracts_path_config(checks_dict)
+        include_custom, exclude_custom = parse_content_filters_config(checks_dict)
+    except ValueError as e:
+        logging.error(f"Invalid checks config: {e}")
+        raise typer.Exit(code=1)
     resolved_contract_path = contract_path or config_contract_path
     if resolved_contract_path is None:
         logging.error(
@@ -228,15 +237,17 @@ def main(
             custom_schema_path=resolved_schema_path,
             include_paths=include_paths,
             exclude_paths=exclude_paths,
+            include_custom=include_custom,
+            exclude_custom=exclude_custom,
         )
     except (ValueError, FileNotFoundError) as e:
         logging.error(str(e))
         raise typer.Exit(code=1)
 
     # Nothing to check is not a failure: the directory may not have any
-    # contracts yet, or include_paths/exclude_paths may deliberately select
-    # none. load_contracts has already logged one warning naming which of the
-    # two it was. A path that does not exist at all is still an error
+    # contracts yet, or the path or content filters may deliberately select
+    # none. load_contracts has already logged one warning naming the cause.
+    # A path that does not exist at all is still an error
     # (FileNotFoundError above).
     if not loaded.contracts and not loaded.failed_reports:
         raise typer.Exit()
